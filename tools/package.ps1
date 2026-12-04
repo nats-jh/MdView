@@ -2,10 +2,13 @@
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $root = Split-Path $PSScriptRoot -Parent
-$out = Join-Path $root 'out'
+$outputDirectory = if ($args.Length -gt 0) { $args[0] } else { 'out' }
+$out = Join-Path $root $outputDirectory
 $exe = Join-Path $out 'MdView.exe'
 if ((Get-Item -LiteralPath $exe).Length -gt 512000) { throw '실행 파일이 목표 크기 500KB를 넘었습니다.' }
-$archivePath = Join-Path $out 'MdView-1.0.0.zip'
+$version = [Diagnostics.FileVersionInfo]::GetVersionInfo($exe).ProductVersion
+$releaseVersion = [Version]$version
+$archivePath = Join-Path $out ("MdView-{0}.{1}.{2}.zip" -f $releaseVersion.Major,$releaseVersion.Minor,$releaseVersion.Build)
 $stream = [IO.File]::Open($archivePath,[IO.FileMode]::Create)
 $zip = New-Object IO.Compression.ZipArchive($stream,[IO.Compression.ZipArchiveMode]::Create)
 try {

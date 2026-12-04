@@ -15,6 +15,7 @@ namespace MdView
     internal static class Integration
     {
         static int count;
+        static readonly string Executable = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "MdView.exe");
         [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr handle, IntPtr dc, uint flags);
         [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
         [DllImport("user32.dll")] static extern bool PostMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
@@ -107,6 +108,48 @@ namespace MdView
                 if (failure != null) throw failure;
             }
             ErrorDialog(viewer, dark);
+            SelectionCopyTests(viewer, dark);
+        }
+        static void SelectionCopyTests(Viewer viewer, bool dark)
+        {
+            WebBrowser browser = viewer.DocumentBrowser; string saved = Clipboard.ContainsText() ? Clipboard.GetText() : null;
+            string clear = "var cleared=document.createRange();cleared.selectNodeContents(document.body);cleared.collapse(true);var selection=window.getSelection();selection.removeAllRanges();selection.addRange(cleared);";
+            string select = "var r=document.createRange();var text=document.getElementsByTagName('h1')[0].firstChild;r.setStart(text,3);r.setEnd(text,5);var selected=window.getSelection();selected.removeAllRanges();selected.addRange(r);window.getSelectionText();";
+            try
+            {
+                viewer.Activate(); browser.Focus(); Pump(80);
+                Check(browser.WebBrowserShortcutsEnabled, "문서 복사 단축키 활성화");
+                Check(Convert.ToString(browser.Document.InvokeScript("eval", new object[] { select })) == "반영", "한글 부분 선택");
+                browser.Document.InvokeScript("eval", new object[] { "document.onkeydown({ctrlKey:true,keyCode:67,returnValue:true})" });
+                Pump(80);
+                string notice = viewer.Controls.OfType<StatusStrip>().Single().Items[0].Text;
+                Check(Clipboard.ContainsText() && Clipboard.GetText() == "반영", "Ctrl+C 선택 영역 실제 클립보드 복사 (" + notice + ")");
+                Check(viewer.CopySelection() && Clipboard.GetText() == "반영", "C# 선택 복사 경로와 선택 유지");
+                browser.Document.InvokeScript("eval", new object[] { "document.oncontextmenu({screenX:0,screenY:0,returnValue:true})" }); Pump(80);
+                ContextMenuStrip menu = viewer.DocumentMenu;
+                Check(menu.Visible && menu.Items.Count == 2 && menu.Items[0].Enabled, "문서 우클릭의 복사/전체 선택 메뉴");
+                using (Bitmap image = new Bitmap(menu.Width, menu.Height)) { menu.DrawToBitmap(image, new Rectangle(Point.Empty, image.Size)); image.Save("docs/mdview-copy-menu-" + (dark ? "dark" : "light") + ".png", ImageFormat.Png); }
+                menu.Items[0].PerformClick(); menu.Close();
+                Check(Clipboard.GetText() == "반영", "메뉴로 포커스가 이동해도 선택 영역 복사");
+                Pump(80);
+                Clipboard.SetText("mdview-empty-selection-fixture");
+                browser.Document.InvokeScript("eval", new object[] { clear });
+                Check(Convert.ToString(browser.Document.InvokeScript("getSelectionText")).Length == 0, "표준 DOM 선택 해제");
+                Check(!viewer.CopySelection(), "선택이 없으면 복사를 수행하지 않음");
+                Check(Clipboard.GetText() == "mdview-empty-selection-fixture", "선택 없는 복사는 기존 클립보드 보존");
+                browser.Document.InvokeScript("eval", new object[] { "document.oncontextmenu({screenX:0,screenY:0,returnValue:true})" }); Pump(80);
+                Check(menu.Visible && !menu.Items[0].Enabled, "선택이 없으면 우클릭 복사 비활성화");
+                menu.Items[1].PerformClick(); menu.Close(); Pump(80);
+                string all = Convert.ToString(browser.Document.InvokeScript("getSelectionText"));
+                Check(all.Contains("운영 반영 문서") && all.Contains("점검 목록"), "우클릭 전체 선택");
+                browser.Document.InvokeScript("eval", new object[] { clear + "document.onkeydown({ctrlKey:true,keyCode:65,returnValue:true});document.onkeydown({ctrlKey:true,keyCode:67,returnValue:true})" }); Pump(80);
+                Check(Clipboard.GetText().Contains("점검 목록") && Clipboard.GetText().Contains("Get-Location"), "Ctrl+A 후 Ctrl+C 전체 문서 복사");
+                browser.Document.InvokeScript("eval", new object[] { clear });
+                Check(browser.ScriptErrorsSuppressed, "기본 스크립트 오류 팝업 억제");
+                browser.Document.InvokeScript("eval", new object[] { "setTimeout(function(){throw new Error('selection-test-error');},0)" }); Pump(100);
+                Check(viewer.Controls.OfType<StatusStrip>().Single().Items[0].Text.Contains("selection-test-error"), "스크립트 오류를 숨기지 않고 상태 줄로 안내");
+            }
+            finally { viewer.DocumentMenu.Close(); if (saved == null) Clipboard.Clear(); else Clipboard.SetText(saved); }
         }
         static void ErrorDialog(Viewer viewer, bool dark)
         {
@@ -291,7 +334,7 @@ namespace MdView
         }
         static void AssociationTests()
         {
-                Associations.ExecutablePath = Path.GetFullPath("out/MdView.exe");
+                Associations.ExecutablePath = Executable;
                 // 기존 등록이 있으면 사용자의 설정을 건드리지 않고 시험을 중단한다.
                 using (RegistryKey existing = Registry.CurrentUser.OpenSubKey(@"Software\Classes\" + Associations.ProgId))
                 { if (existing != null) throw new Exception("기존 MdView 등록이 있어 연결 프로그램 시험을 안전하게 실행할 수 없습니다."); }
@@ -310,7 +353,7 @@ namespace MdView
         static void PortableTest(string root, string document)
         {
             string folder = Path.Combine(root, "tests", "work", "휴대용 폴더 " + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(folder);
-            string target = Path.Combine(folder, "MdViewPortableTest.exe"); File.Copy("out/MdView.exe", target);
+            string target = Path.Combine(folder, "MdViewPortableTest.exe"); File.Copy(Executable, target);
             Check(Directory.GetFiles(folder).Length == 1, "휴대용 폴더에 exe만 복사");
             using (Process app = Process.Start(new ProcessStartInfo(target, "\"" + document + "\"") { UseShellExecute = false }))
             {
@@ -322,7 +365,7 @@ namespace MdView
         {
             string folder = Path.Combine(root, "tests", "work", "업데이트 시험 " + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(folder);
             string target = Path.Combine(folder, "MdViewUpdateTest.exe"), workerPath = Path.Combine(folder, "UpdateWorker.exe");
-            File.Copy("out/MdView.exe", target); File.Copy("out/MdView.exe", workerPath);
+            File.Copy(Executable, target); File.Copy(Executable, workerPath);
             Process relaunched = null;
             using (Process original = Process.Start(new ProcessStartInfo(target) { UseShellExecute = false }))
             {

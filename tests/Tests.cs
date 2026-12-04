@@ -44,12 +44,13 @@ namespace MdView
                 Check(Viewer.ReadDocument(utf16) == "# 한글", "BOM UTF16 문서 읽기");
                 Check(!Updater.TrustedAsset("http://github.com/nats-jh/MdView/releases/download/v2/MdView.exe") && !Updater.TrustedAsset("https://github.com.evil.example/nats-jh/MdView/releases/download/v2/MdView.exe"), "업데이트 배포 경로 검증");
                 Check(Updater.TrustedAsset("https://github.com/nats-jh/MdView/releases/download/v1.0.1/MdView.exe"), "공식 업데이트 경로");
-                string metadata = "{\"draft\":false,\"prerelease\":false,\"tag_name\":\"v1.0.1\",\"body\":\"변경 내용\",\"assets\":[{\"name\":\"MdView.exe\",\"browser_download_url\":\"https://github.com/nats-jh/MdView/releases/download/v1.0.1/MdView.exe\",\"digest\":\"sha256:" + new string('a', 64) + "\",\"size\":70000}]}";
-                Check(Updater.ParseRelease(metadata).Version == "1.0.1", "릴리스 버전과 자산 해석");
-                Check(Updater.ParseRelease(metadata.Replace("v1.0.1", "v1.0.0")) == null && Updater.ParseRelease(metadata.Replace("\"prerelease\":false", "\"prerelease\":true")) == null, "같은 버전과 시험 릴리스 제외");
-                Updater.VerifyFile(executable, new UpdateRelease { Version = "1.0.0", Hash = Updater.Hash(executable) }); Check(true, "업데이트 파일 제품과 버전, 해시 검증");
+                Version current = new Version(Program.Version); string next = new Version(current.Major, current.Minor, current.Build + 1).ToString();
+                string metadata = "{\"draft\":false,\"prerelease\":false,\"tag_name\":\"v" + next + "\",\"body\":\"변경 내용\",\"assets\":[{\"name\":\"MdView.exe\",\"browser_download_url\":\"https://github.com/nats-jh/MdView/releases/download/v" + next + "/MdView.exe\",\"digest\":\"sha256:" + new string('a', 64) + "\",\"size\":70000}]}";
+                Check(Updater.ParseRelease(metadata).Version == next, "릴리스 버전과 자산 해석");
+                Check(Updater.ParseRelease(metadata.Replace("v" + next, "v" + Program.Version)) == null && Updater.ParseRelease(metadata.Replace("\"prerelease\":false", "\"prerelease\":true")) == null, "같은 버전과 시험 릴리스 제외");
+                Updater.VerifyFile(executable, new UpdateRelease { Version = Program.Version, Hash = Updater.Hash(executable) }); Check(true, "업데이트 파일 제품과 버전, 해시 검증");
                 bool rejected = false;
-                try { Updater.VerifyFile(executable, new UpdateRelease { Version = "1.0.0", Hash = new string('0', 64) }); } catch (InvalidDataException) { rejected = true; }
+                try { Updater.VerifyFile(executable, new UpdateRelease { Version = Program.Version, Hash = new string('0', 64) }); } catch (InvalidDataException) { rejected = true; }
                 Check(rejected, "해시가 다른 업데이트 거부");
                 Exception unavailable = new UpdateHttpException(404, new Exception("fixture"));
                 Check(Updater.FailureMessage(unavailable, false).Contains("배포 정보") && !Updater.FailureMessage(unavailable, false).Contains("최신 버전"), "404를 최신 버전으로 오판하지 않음");

@@ -5,9 +5,9 @@
 | 명령 또는 점검 | 결과 |
 | --- | --- |
 | 기본 회귀 시험 | 기대 HTML 4개와 업데이트 오류 분류를 포함한 26개 시험 통과 |
-| 최신 UI 통합 시험 | 실제 WebBrowser를 사용하는 UI 시험 63개 통과, 별도 프로세스 시험 제외 |
+| 최신 통합 시험 | 실제 WebBrowser와 1.0.1 exe를 사용하는 UI/휴대 실행/교체 시험 94개 통과 |
 | node --check assets/document.js | 스크립트 문법 검사 통과 |
-| 최신 수정 exe 크기 | 196,096바이트, 500KB 목표 이내 |
+| 최신 수정 exe 크기 | 199,680바이트, 500KB 목표 이내 |
 | 배포 ZIP | MdView.exe, 사용법.txt, 예시.md 포함 |
 
 기능 시험은 IE11 문서 모드, 표와 번호 목록, 실제 클립보드 복사와 완료 표시,
@@ -20,13 +20,12 @@ Windows 파일 드롭 전달, Ctrl+휠, 독립 HTML의 그림과 테마를 확�
 서로 다른 폴더의 같은 파일명 구분과 현재 탭을 닫은 뒤 옆 탭 전환도 확인했습니다.
 밝은/어두운 커스텀 404 팝업, 상세 정보 확장, 취소 결과와 오류 뒤 문서 유지를 확인했습니다.
 
-현재 실행 중인 `out/MdView.exe`의 파일 잠금으로 기본 출력 파일 교체가 거부되었습니다.
-현재 실행 중인 preview 파일도 잠겨 있어, 컴팩트 탭/핀 아이콘 수정본은 동일 csc 옵션으로 `out/compact/MdView.exe`에 별도 컴파일했습니다.
-이 파일을 지정해 기본 회귀 시험을 통과했고, 통합 시험은 최신 제품 소스로 컴파일해 실행했습니다.
-휴대 실행/교체 시험이 참조한 기본 out exe는 이전 탭 지원 빌드입니다.
-컴팩트 탭과 핀 아이콘 수정 뒤 휴대 실행 시험의 별도 프로세스가 응답하지 않아 전체 실행을 중단했습니다.
-시험 프로세스 종료 대기에 제한을 추가하고 `--ui-only`로 UI 시험 63개를 별도 실행해 통과했습니다.
-휴대 실행/교체 3개 시험은 이전 수정본에서 통과했으며, 이번 최종 수정본에서는 완료하지 못했습니다.
+기존 실행 중인 exe는 유지하고 `build.cmd test out\release-1.0.1`로 1.0.1을 빌드했습니다.
+`MDVIEW_BUILD_DIR=out\release-1.0.1`로 통합 시험을 실행했으며 휴대 실행/교체도 같은 폴더의 최신 exe를 참조합니다.
+이전 수정본에서 완료하지 못했던 별도 프로세스 실행/교체 시험도 이번에는 통과했습니다.
+한글 일부 선택 후 Ctrl+C, C# 복사 경로, 우클릭 복사, 선택 없음, Ctrl+A 후 전체 복사를 실제 클립보드 값으로 비교했습니다.
+스크립트 오류를 의도적으로 발생시켜 기본 오류창 없이 상태 표시줄로 전달되는지 확인했습니다.
+선택과 키 이벤트 시험은 실제 IE 문서의 DOM/스크립트 및 C# 복사 경로를 사용하며 물리적인 키 입력 자동화와는 구분합니다.
 
 한글과 공백이 있는 다른 폴더에 exe만 복사해 문서 인자로 실행했습니다.
 업데이트 교체는 로컬의 동일 버전 exe를 사용해 원본 종료, 파일 교체, 재실행과 백업 정리를 확인했습니다.
@@ -41,6 +40,7 @@ Windows 파일 드롭 전달, Ctrl+휠, 독립 HTML의 그림과 테마를 확�
 - `mdview-toolbar-light.png`, `mdview-toolbar-dark.png`: 펼친 메뉴 버튼의 눌림 배경
 - `mdview-about-light.png`, `mdview-about-dark.png`: 새 로고와 작은 제작자 표기가 있는 정보 창
 - `mdview-tabs-light.png`, `mdview-tabs-dark.png`: 여러 문서를 연 탭 화면
+- `mdview-copy-menu-light.png`, `mdview-copy-menu-dark.png`: 복사와 전체 선택만 있는 우클릭 메뉴
 - `mdview-update-error-light.png`, `mdview-update-error-dark.png`: 간결한 업데이트 확인 실패 팝업
 - `mdview-update-details-light.png`, `mdview-update-details-dark.png`: 상세 오류 확장 상태
 - `local-release-readme-top.png`: 지정 운영 README의 제목과 표

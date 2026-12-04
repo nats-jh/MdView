@@ -1,7 +1,9 @@
 # MdView
 
 설치 없이 마크다운 문서를 읽는 Windows용 휴대용 앱입니다.
-버전은 1.0.0이며, .NET Framework 4.8이 필요합니다.
+버전은 1.0.1이며, .NET Framework 4.8이 필요합니다.
+
+[최신 실행 파일 다운로드](https://github.com/nats-jh/MdView/releases/latest/download/MdView.exe)
 
 ![밝은 화면](docs/mdview-light.png)
 
@@ -25,6 +27,7 @@ MdView.exe "문서.md"
 - 탭별 스크롤 위치, 글자 크기와 찾기 입력을 유지합니다. 뒤쪽 탭의 파일 변경은 해당 탭으로 돌아올 때 반영합니다.
 - 탭의 X나 마우스 가운데 버튼으로 닫습니다. 마지막 탭을 닫으면 빈 화면으로 돌아갑니다.
 - 명령 칸의 복사 버튼은 Windows 클립보드로 직접 복사합니다.
+- 문서 일부를 선택해 Ctrl+C로 복사하거나 Ctrl+A로 전체 선택합니다. 우클릭 메뉴에는 복사와 전체 선택만 있습니다.
 - 파일을 수정하면 자동으로 다시 읽고 스크롤 위치를 유지합니다.
 - 같은 폴더의 마크다운 링크는 앱에서, 웹 링크는 기본 브라우저에서 엽니다.
 - 어두운 화면 버튼으로 다크모드를 전환합니다.
@@ -38,6 +41,8 @@ MdView.exe "문서.md"
 | --- | --- |
 | Ctrl+O | 열기 |
 | Ctrl+F | 찾기 |
+| Ctrl+C / Ctrl+Insert | 선택한 문서 내용 복사 |
+| Ctrl+A | 문서 전체 선택 |
 | Ctrl+Tab / Ctrl+Shift+Tab | 다음 탭 / 이전 탭 |
 | Ctrl+PageDown / Ctrl+PageUp | 다음 탭 / 이전 탭 |
 | Ctrl+W / Ctrl+F4 | 현재 탭 닫기 |
@@ -73,11 +78,13 @@ test-association.cmd
 
 - `build.cmd`: 아이콘을 생성하고 exe와 ZIP을 만듭니다.
 - `build.cmd test`: 기대 HTML 비교와 변환, 이미지 포함, 보안 검사를 실행합니다.
+- 실행 중인 exe와 다른 경로로 빌드하려면 `build.cmd test out\release-1.0.1`을 사용합니다.
+- 별도 경로의 통합 시험은 `set "MDVIEW_BUILD_DIR=out\release-1.0.1"` 후 `test-ui.cmd`를 실행합니다.
 - `test-ui.cmd`: 실제 WebBrowser에서 복사, 자동 갱신, 테마, 찾기와 휴대 실행을 시험하고 캡처합니다.
 - `test-ui.cmd "외부 README 경로"`: 추가 문서를 열어 `docs/local-*.png`로 캡처합니다. 이 파일은 Git에서 제외합니다.
 - `test-association.cmd`: 기존 MdView 등록이 없는 일반 사용자 터미널에서 등록, 해제와 기본값 복원을 시험합니다. HKCU 쓰기가 제한된 환경에서는 실패할 수 있습니다.
 
-출력 파일은 `out/MdView.exe`, `out/MdView-1.0.0.zip`, `out/MdView.exe.sha256`입니다.
+기본 출력 파일은 `out/MdView.exe`, `out/MdView-1.0.1.zip`, `out/MdView.exe.sha256`입니다.
 ZIP에는 exe, 사용법.txt와 예시.md만 들어갑니다.
 `tools/make-icon.ps1`은 16, 20, 24, 32, 48, 64, 256 크기의 아이콘과 `docs/icon-sizes.png`를 만듭니다.
 아이콘 원본은 AI 이미지 생성으로 만든 `assets/logo.png`이며, 이 파일을 크기별로 축소해 exe에 포함합니다.
@@ -85,12 +92,11 @@ ZIP에는 exe, 사용법.txt와 예시.md만 들어갑니다.
 
 ## 업데이트 배포
 
-업데이트 코드는 `nats-jh/MdView`의 정식 GitHub 릴리스를 조회하도록 설정되어 있습니다.
-2026-12-04 확인 시 해당 저장소와 최신 릴리스 API가 모두 404를 반환해 실제 배포 연결은 완료되지 않은 상태입니다.
-로컬 폴더에도 Git 저장소가 없으므로, 소스 저장소와 공개 정식 릴리스 등록이 별도로 필요합니다.
+공개 저장소 `nats-jh/MdView`의 정식 GitHub 릴리스를 조회합니다.
+소스 커밋과 push만으로 업데이트 파일이 배포되지는 않으며 정식 릴리스에 exe를 올려야 합니다.
 404는 최신 버전으로 처리하지 않고 확인 실패로 안내합니다. 상세한 서버 오류는 팝업의 자세히에서 확인합니다.
 버전 태그는 `v1.0.1` 형식이며 배포 파일 이름은 `MdView.exe`를 유지합니다.
-현재 빌드는 1.0.0입니다. 기존 사용자에게 새 수정본을 자동 배포하려면 코드와 실행 파일 버전도 함께 올려야 합니다.
+현재 빌드는 1.0.1입니다. 다음 업데이트도 코드와 실행 파일 버전을 함께 올립니다.
 소스와 배포 파일은 공개하며 인증 토큰을 앱에 넣지 않습니다.
 
 업데이트 확인, 변경 내용 확인, 사용자 동의, 다운로드, SHA256과 제품 버전 확인, 앱 종료, exe 교체 순서로 진행합니다.

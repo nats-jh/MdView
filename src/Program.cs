@@ -13,7 +13,7 @@ namespace MdView
 {
     internal static class Program
     {
-        internal const string Version = "1.0.0";
+        internal const string Version = "1.0.1";
         internal const string Author = "kangjoonhyuk";
         [STAThread]
         static void Main(string[] args)
@@ -37,6 +37,8 @@ namespace MdView
         [DispId(1)] bool Copy(string value);
         [DispId(2)] void Shortcut(string action);
         [DispId(3)] void OpenLink(string href);
+        [DispId(4)] void OpenContextMenu(string selection, int screenX, int screenY);
+        [DispId(5)] void ReportError(string message, int line);
     }
     [ComVisible(true)]
     [ClassInterface(ClassInterfaceType.None)]
@@ -50,17 +52,25 @@ namespace MdView
             {
                 if (value == null || value.Length > Markdown.MaxFileBytes) return false;
                 DataObject data = new DataObject(); data.SetData(DataFormats.UnicodeText, value);
-                Clipboard.SetDataObject(data, true, 5, 60); owner.Notice("명령을 복사했습니다."); return true;
+                Clipboard.SetDataObject(data, true, 5, 60); owner.Notice("복사했습니다."); return true;
             }
             catch (Exception e) { owner.Notice("클립보드 복사 실패: " + e.Message); return false; }
         }
         public void Shortcut(string action) { owner.Shortcut(action); }
         public void OpenLink(string href) { owner.OpenLink(href); }
+        public void OpenContextMenu(string selection, int screenX, int screenY) { owner.OpenContextMenu(selection, screenX, screenY); }
+        public void ReportError(string message, int line) { owner.ReportDocumentError(message, line); }
     }
 
     internal sealed class Viewer : Form
     {
         readonly WebBrowser browser = new WebBrowser();
+        readonly ContextMenuStrip documentMenu = new ContextMenuStrip();
+        readonly ToolStripMenuItem copySelectionItem = new ToolStripMenuItem("복사");
+        readonly DocumentBridge bridge;
+        HtmlWindow scriptWindow;
+        string contextSelection;
+        bool contextMenuQueued;
         readonly ToolStrip tools = new ToolStrip();
         readonly ToolStrip tabBar = new ToolStrip();
         readonly List<DocumentTab> documents = new List<DocumentTab>();
@@ -87,6 +97,7 @@ namespace MdView
         internal WebBrowser DocumentBrowser { get { return browser; } }
         internal int DocumentCount { get { return documents.Count; } }
         internal bool DocumentReady { get { return IsCurrentDocument(); } }
+        internal ContextMenuStrip DocumentMenu { get { return documentMenu; } }
 
         internal Viewer(string initial)
         {
@@ -135,10 +146,19 @@ namespace MdView
             search.Items.Add(new ToolStripButton("다음", null, delegate { FindNext(); })); search.Items.Add(new ToolStripButton("닫기", null, delegate { search.Visible = false; browser.Focus(); }));
             query.KeyDown += delegate(object sender, KeyEventArgs e) { if (e.KeyCode == Keys.Enter) { FindNext(); e.SuppressKeyPress = true; } if (e.KeyCode == Keys.Escape) { search.Visible = false; browser.Focus(); e.SuppressKeyPress = true; } };
             status.Spring = true; status.TextAlign = ContentAlignment.MiddleLeft; statusBar.Items.Add(status); statusBar.SizingGrip = false;
-            browser.Dock = DockStyle.Fill; browser.ScriptErrorsSuppressed = false; browser.AllowWebBrowserDrop = false; browser.IsWebBrowserContextMenuEnabled = false; browser.WebBrowserShortcutsEnabled = false;
-            browser.ObjectForScripting = new DocumentBridge(this);
+            browser.Dock = DockStyle.Fill; browser.ScriptErrorsSuppressed = true; browser.AllowWebBrowserDrop = false; browser.IsWebBrowserContextMenuEnabled = false; browser.WebBrowserShortcutsEnabled = true;
+            bridge = new DocumentBridge(this); browser.ObjectForScripting = bridge;
+            documentMenu.Name = "documentMenu"; documentMenu.Font = Font; documentMenu.ShowImageMargin = false;
+            copySelectionItem.ShortcutKeyDisplayString = "Ctrl+C"; copySelectionItem.Click += delegate { documentMenu.Close(); if (!String.IsNullOrEmpty(contextSelection)) bridge.Copy(contextSelection); };
+            ToolStripMenuItem selectAll = new ToolStripMenuItem("전체 선택"); selectAll.ShortcutKeyDisplayString = "Ctrl+A"; selectAll.Click += delegate { documentMenu.Close(); BeginInvoke((Action)SelectAllText); };
+            documentMenu.Items.AddRange(new ToolStripItem[] { copySelectionItem, selectAll });
             browser.Navigating += Navigate; browser.NewWindow += delegate(object s, System.ComponentModel.CancelEventArgs e) { e.Cancel = true; };
-            browser.DocumentCompleted += delegate { if (!IsCurrentDocument()) return; ApplyView(); ApplyFragment(); };
+            browser.DocumentCompleted += delegate
+            {
+                if (!IsCurrentDocument()) return;
+                if (scriptWindow == null) { scriptWindow = browser.Document.Window; scriptWindow.Error += DocumentScriptError; }
+                ApplyView(); ApplyFragment();
+            };
             Controls.Add(browser); Controls.Add(tabBar); Controls.Add(search); Controls.Add(tools); Controls.Add(statusBar); tabBar.Dock = search.Dock = tools.Dock = DockStyle.Top; statusBar.Dock = DockStyle.Bottom;
             reloadTimer.Interval = 400;
             reloadTimer.Tick += delegate
@@ -168,6 +188,44 @@ namespace MdView
             ToolStripButton b = new ToolStripButton(text, glyph == null ? null : Glyph(glyph, false), click); b.Padding = new Padding(5, 3, 5, 3); b.ToolTipText = tip; if (glyph != null) b.Tag = glyph; tools.Items.Add(b);
         }
         internal void Notice(string message) { status.Text = message; status.ToolTipText = message; Trace.WriteLine(message); }
+        void DocumentScriptError(object sender, HtmlElementErrorEventArgs e)
+        {
+            e.Handled = true; ReportDocumentError(e.Description, e.LineNumber);
+        }
+        internal void ReportDocumentError(string message, int line)
+        {
+            message = message ?? "알 수 없는 스크립트 오류"; if (message.Length > 500) message = message.Substring(0, 500);
+            Notice("문서 작업 오류: " + message); Trace.WriteLine("문서 스크립트 오류, 줄=" + line + ", 내용=" + message);
+        }
+        string SelectedText()
+        {
+            try { return IsCurrentDocument() ? Convert.ToString(browser.Document.InvokeScript("getSelectionText")) : ""; }
+            catch (Exception error) { Notice("선택 영역 확인 실패: " + error.Message); return ""; }
+        }
+        internal bool CopySelection()
+        {
+            string selection = SelectedText();
+            if (String.IsNullOrEmpty(selection)) { Notice("복사할 내용을 선택해 주세요."); return false; }
+            return bridge.Copy(selection);
+        }
+        internal void SelectAllText()
+        {
+            if (!IsCurrentDocument()) return;
+            try { browser.Focus(); browser.Document.ExecCommand("SelectAll", false, null); }
+            catch (Exception error) { Notice("전체 선택 실패: " + error.Message); }
+        }
+        internal void OpenContextMenu(string selection, int screenX, int screenY)
+        {
+            if (contextMenuQueued || IsDisposed || Disposing) return;
+            if (selection == null || selection.Length > Markdown.MaxFileBytes) selection = "";
+            contextSelection = selection; copySelectionItem.Enabled = selection.Length > 0;
+            contextMenuQueued = true; string token = active.RenderToken; Point location = new Point(screenX, screenY);
+            BeginInvoke((Action)delegate
+            {
+                contextMenuQueued = false;
+                if (!IsDisposed && !Disposing && active.RenderToken == token) documentMenu.Show(location);
+            });
+        }
         void ShowAbout()
         {
             using (Form dialog = new Form())
@@ -292,6 +350,8 @@ namespace MdView
         }
         void RenderActive()
         {
+            documentMenu.Close(); contextSelection = null;
+            if (scriptWindow != null) { scriptWindow.Error -= DocumentScriptError; scriptWindow = null; }
             string html;
             if (path == null) { html = EmptyHtml(); Text = "MdView " + Program.Version; Notice("파일을 열어 주세요."); }
             else
@@ -348,6 +408,8 @@ namespace MdView
             Keys withoutShift = key & ~Keys.Shift;
             if (key == (Keys.Control | Keys.O)) { OpenDialog(); return true; }
             if (key == (Keys.Control | Keys.F)) { ShowFind(); return true; }
+            if (browser.ContainsFocus && (key == (Keys.Control | Keys.C) || key == (Keys.Control | Keys.Insert))) { CopySelection(); return true; }
+            if (browser.ContainsFocus && key == (Keys.Control | Keys.A)) { SelectAllText(); return true; }
             if (key == (Keys.Control | Keys.Tab) || key == (Keys.Control | Keys.PageDown)) { SwitchTab(1); return true; }
             if (key == (Keys.Control | Keys.Shift | Keys.Tab) || key == (Keys.Control | Keys.PageUp)) { SwitchTab(-1); return true; }
             if (key == (Keys.Control | Keys.W) || key == (Keys.Control | Keys.F4)) { CloseCurrentTab(); return true; }
@@ -440,6 +502,8 @@ namespace MdView
             tabBar.Renderer = tools.Renderer = search.Renderer = statusBar.Renderer = new ThemeRenderer(dark);
             menu.DropDown.BackColor = back; menu.DropDown.ForeColor = fore; menu.DropDown.Renderer = tools.Renderer;
             foreach (ToolStripItem item in menu.DropDownItems) { item.BackColor = back; item.ForeColor = fore; }
+            documentMenu.BackColor = back; documentMenu.ForeColor = fore; documentMenu.Renderer = tools.Renderer;
+            foreach (ToolStripItem item in documentMenu.Items) { item.BackColor = back; item.ForeColor = fore; }
             themeButton.Text = dark ? "밝은 화면" : "어두운 화면"; Image old = themeButton.Image; themeButton.Image = Glyph(dark ? "sun" : "moon", dark); if (old != null) old.Dispose();
             foreach (ToolStripItem item in tools.Items) if (item.Tag is string) { old = item.Image; item.Image = Glyph((string)item.Tag, dark); if (old != null) old.Dispose(); }
             query.BackColor = dark ? Color.FromArgb(38, 49, 65) : Color.White; query.ForeColor = fore;
@@ -470,7 +534,15 @@ namespace MdView
         {
             closing.Cancel(); reloadTimer.Stop(); foreach (DocumentTab document in documents) if (document.Watcher != null) document.Watcher.Dispose(); foreach (NativeDrop target in dropTargets) target.Dispose(); browser.ObjectForScripting = null; base.OnFormClosing(e);
         }
-        protected override void Dispose(bool disposing) { if (disposing) { reloadTimer.Dispose(); closing.Dispose(); } base.Dispose(disposing); }
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                if (scriptWindow != null) { scriptWindow.Error -= DocumentScriptError; scriptWindow = null; }
+                documentMenu.Dispose(); reloadTimer.Dispose(); closing.Dispose();
+            }
+            base.Dispose(disposing);
+        }
     }
     internal sealed class ThemeRenderer : ToolStripProfessionalRenderer
     {
