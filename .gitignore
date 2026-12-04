@@ -1,0 +1,5 @@
+out/
+tests/work/
+mdview-write-check.txt
+docs/local-*.png
+*.tmp
